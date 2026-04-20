@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Shory World · Al Maryah Island</title>
+<style>
+  :root { --ink:#2a2620; --ink-soft:#6e665c; --cream:#f3ece0; --line:#d9cfc0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--cream); color: var(--ink); font-family: Georgia, 'Times New Roman', serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; }
+  canvas { display: block; cursor: grab; touch-action: none; }
+  canvas:active { cursor: grabbing; }
+
+  .ui { position: fixed; pointer-events: none; z-index: 10; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
+  .ui > * { pointer-events: auto; }
+
+  .caption { top: 24px; left: 28px; color: var(--ink); }
+  .caption .eyebrow { font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--ink-soft); }
+  .caption .title { font-family: Georgia, serif; font-style: italic; font-size: 26px; margin-top: 3px; }
+  .caption .subtitle { font-family: -apple-system, system-ui, sans-serif; font-size: 11px; color: var(--ink-soft); margin-top: 2px; letter-spacing: 0.05em; }
+
+  .scene-card { position: fixed; top: 24px; right: 28px; width: 260px; background: rgba(255,255,255,0.88); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 24px rgba(60,40,20,0.06); z-index: 10; font-family: -apple-system, system-ui, sans-serif; }
+  .scene-card .lbl { font-size: 9px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 4px; }
+  .scene-card .ttl { font-family: Georgia, serif; font-size: 15px; color: var(--ink); margin-bottom: 4px; font-style: italic; }
+  .scene-card .desc { font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
+
+  .bar { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 999px; padding: 5px; box-shadow: 0 10px 30px rgba(60,40,20,0.1); flex-wrap: wrap; max-width: calc(100vw - 48px); justify-content: center; z-index: 10; }
+  .bar button { font-family: -apple-system, system-ui, sans-serif; font-size: 12px; padding: 7px 13px; border-radius: 999px; border: none; background: none; color: var(--ink); cursor: pointer; white-space: nowrap; transition: background 0.15s; }
+  .bar button:hover { background: rgba(0,0,0,0.05); }
+  .bar button.on { background: #1a1915; color: var(--cream); }
+  .bar .sep { width: 1px; height: 16px; background: var(--line); margin: 0 3px; }
+
+  .hint { position: fixed; bottom: 24px; left: 28px; font-size: 10px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--ink-soft); pointer-events: none; z-index: 10; }
+
+  .phase-badge { position: fixed; top: 100px; left: 28px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-soft); background: rgba(255,255,255,0.7); padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); z-index: 10; pointer-events: none; }
+
+  @media (max-width: 720px) {
+    .scene-card { display: none; }
+    .caption .title { font-size: 20px; }
+    .hint { display: none; }
+    .phase-badge { top: 76px; left: 16px; }
+    .caption { left: 16px; }
+    .bar { bottom: 16px; max-width: calc(100vw - 24px); }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+
+<div class="ui caption">
+  <div class="eyebrow">Shory World</div>
+  <div class="title" id="cap">Golden hour · 17:42</div>
+  <div class="subtitle">Al Maryah Island · Abu Dhabi</div>
+</div>
+
+<div class="phase-badge">Phase 1a · World geometry preview</div>
+
+<div class="ui scene-card">
+  <div class="lbl">Current view</div>
+  <div class="ttl" id="sceneTtl">Shory HQ · Al Maryah Island</div>
+  <div class="desc" id="sceneDesc">Ground-floor loft, second-floor offices. Your home base in Shory World.</div>
+</div>
+
+<div class="bar">
+  <button id="btnTour">✦ Tour</button>
+  <button id="btnRotate" class="on">↻ Auto</button>
+  <button id="btnReset">⟲ Reset</button>
+  <span class="sep"></span>
+  <button id="btnDay">☀ Day</button>
+  <button id="btnDusk" class="on">◐ Dusk</button>
+  <button id="btnNight">☾ Night</button>
+</div>
+
+<div class="ui hint">Drag to orbit · Scroll to zoom · Tour to cycle destinations</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
