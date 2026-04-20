@@ -443,6 +443,7 @@ export function buildLoft(scene, THREE, M) {
   return {
     car, wheels, dog, dogBodyG, dogHeadG, dogLegs, dogTailG, dogEarL, dogEarR,
     cat, catLegs, catTailG, tailSegs, dust, dustSeed, dustCount,
+    monScreen, monitor: { x: DX, y: 3.3, z: DZ - 0.355 },
   };
 }
 

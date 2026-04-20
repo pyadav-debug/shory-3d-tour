@@ -1,12 +1,16 @@
 // Shory World — main bootstrap.
 // Creates renderer/scene/camera/lights, builds the Al Maryah neighborhood
-// + the Cozy Loft interior, wires the UI (time-of-day, tour, orbit), and
-// drives the render loop. Phase 1a — no player car, no quests yet.
+// + the Cozy Loft interior + ambient life (traffic, walking dog, strolling
+// cat, animated policy-purchase monitor), wires the UI (activity picker,
+// time-of-day, orbit), and drives the render loop. Phase 1a — no player
+// car, no quests yet.
 
 import * as THREE from 'https://unpkg.com/three@0.128.0/build/three.module.js';
 import { buildMaterials } from './materials.js';
 import { buildLoft, tickLoft } from './loft.js';
 import { buildWorld, DESTINATIONS } from './world.js';
+import { buildAmbient, tickAmbient } from './ambient.js';
+import { createPolicySim } from './policysim.js';
 
 const stage = document.getElementById('stage');
 const W = () => stage.clientWidth;
@@ -28,7 +32,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#f3ece0');
 scene.fog = new THREE.Fog('#f3ece0', 55, 140);
 
-// --- Camera with orbit controls (rig lifted from prototype, larger radius for world) ---
+// --- Camera with orbit controls ---
 const camera = new THREE.PerspectiveCamera(38, W() / H(), 0.1, 400);
 const cam = {
   radius: 55,
@@ -70,17 +74,23 @@ const pendant = new THREE.PointLight('#ffb974', 0, 12, 2);
 pendant.position.set(0, 4.2, 0);
 scene.add(pendant);
 
-// --- Build materials + world + loft ---
+// --- Build materials + world + loft + ambient ---
 const M = buildMaterials(THREE);
 buildWorld(scene, THREE, M);
 const loftRefs = buildLoft(scene, THREE, M);
+const ambientRefs = buildAmbient(scene, THREE, M);
+
+// --- Wire the loft monitor to the animated policy-purchase demo ---
+const policySim = createPolicySim(THREE);
+loftRefs.monScreen.material = new THREE.MeshBasicMaterial({ map: policySim.texture });
 
 // --- UI state ---
 const state = {
-  timeOfDay: 'dusk',
+  activity: null,       // 'tour' | 'traffic' | 'dog' | 'cat' | 'policy' | null
+  tour: null,           // tour sub-state
   autoRotate: true,
   dragging: false, lastX: 0, lastY: 0,
-  tour: null, // { startIndex, startTime, etc. }
+  timeOfDay: 'dusk',
 };
 
 function setTimeOfDay(t) {
@@ -122,6 +132,76 @@ function setCap(txt) {
   document.getElementById('cap').textContent = txt;
 }
 
+// --- Activity picker ---
+// Activities drive the camera: Tour cycles destinations; Traffic/Dog/Cat
+// follow a subject; Policy frames the loft monitor. Clicking an active
+// chip again drops back to free orbit.
+const ACTIVITIES = {
+  traffic: {
+    label: 'Promenade traffic',
+    desc: 'Sedans cycle the Al Maryah Promenade loop in both directions.',
+    follow: () => ({
+      pos: ambientRefs.cars[0].group.position,
+      yOffset: 1.6, radius: 11, phi: Math.PI * 0.40,
+    }),
+  },
+  dog: {
+    label: 'Evening walk',
+    desc: 'The neighborhood dachshund does her promenade circuit.',
+    follow: () => ({
+      pos: ambientRefs.walkDog.group.position,
+      yOffset: 0.9, radius: 5.5, phi: Math.PI * 0.40,
+    }),
+  },
+  cat: {
+    label: 'Café Mira cat',
+    desc: 'A stray patrols Café Mira during the warm hours.',
+    follow: () => ({
+      pos: ambientRefs.walkCat.group.position,
+      yOffset: 0.7, radius: 5, phi: Math.PI * 0.42,
+    }),
+  },
+  policy: {
+    label: 'Buying a policy',
+    desc: 'Someone is walking through Shory\'s 4-step car-insurance flow on the HQ desktop.',
+    follow: () => ({
+      pos: new THREE.Vector3(loftRefs.monitor.x, loftRefs.monitor.y, loftRefs.monitor.z),
+      yOffset: 0, radius: 4.8, phi: Math.PI * 0.48, theta: Math.PI * 0.5,
+    }),
+  },
+};
+
+function setActivity(name) {
+  // Toggle off if same activity clicked
+  if (state.activity === name) {
+    clearActivity();
+    return;
+  }
+  clearActivity();
+  state.activity = name;
+  state.autoRotate = false;
+  document.getElementById('btnRotate').classList.remove('on');
+
+  if (name === 'tour') {
+    startTour();
+    return;
+  }
+  const a = ACTIVITIES[name];
+  if (!a) return;
+  document.getElementById(`btn_${name}`).classList.add('on');
+  setSceneCard(a.label, a.desc);
+}
+
+function clearActivity() {
+  if (state.activity === 'tour') stopTour();
+  state.activity = null;
+  ['traffic', 'dog', 'cat', 'policy'].forEach(k => {
+    const el = document.getElementById(`btn_${k}`);
+    if (el) el.classList.remove('on');
+  });
+  document.getElementById('btnTour').classList.remove('on');
+}
+
 // --- Tour: smoothly orbit over each destination for a few seconds ---
 const TOUR_STOPS = [
   { key: 'hq',      pos: [0, 4, 18],   radius: 48, theta: Math.PI * 0.30 },
@@ -130,16 +210,16 @@ const TOUR_STOPS = [
   { key: 'parking', pos: [0, 2, 46],   radius: 30, theta: Math.PI * 0.50 },
 ];
 function startTour() {
+  state.activity = 'tour';
   state.tour = { idx: 0, stopStart: performance.now(), from: serializeCam(), to: serializeStop(TOUR_STOPS[0]) };
-  state.autoRotate = false;
-  document.getElementById('btnRotate').classList.remove('on');
   document.getElementById('btnTour').classList.add('on');
-  updateSceneCard(TOUR_STOPS[0].key);
+  updateSceneCardKey(TOUR_STOPS[0].key);
 }
 function stopTour() {
   state.tour = null;
+  state.activity = null;
   document.getElementById('btnTour').classList.remove('on');
-  updateSceneCard('hq');
+  updateSceneCardKey('hq');
 }
 function serializeCam() {
   return { tx: cam.target.x, ty: cam.target.y, tz: cam.target.z, r: cam.radius, theta: cam.theta, phi: cam.phi };
@@ -149,10 +229,9 @@ function serializeStop(s) {
 }
 function lerp(a, b, t) { return a + (b - a) * t; }
 function advanceTour(nowMs) {
-  const T = 3500; // ms per stop
+  const T = 3500;
   const el = nowMs - state.tour.stopStart;
   const k = Math.min(1, el / T);
-  // Ease-in-out
   const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
   const f = state.tour.from, to = state.tour.to;
   cam.target.set(lerp(f.tx, to.tx, e), lerp(f.ty, to.ty, e), lerp(f.tz, to.tz, e));
@@ -163,18 +242,39 @@ function advanceTour(nowMs) {
   if (k >= 1) {
     const next = state.tour.idx + 1;
     if (next >= TOUR_STOPS.length) {
-      stopTour();
+      clearActivity();
       return;
     }
     state.tour.idx = next;
     state.tour.stopStart = nowMs;
     state.tour.from = serializeCam();
     state.tour.to = serializeStop(TOUR_STOPS[next]);
-    updateSceneCard(TOUR_STOPS[next].key);
+    updateSceneCardKey(TOUR_STOPS[next].key);
   }
 }
 
-function updateSceneCard(key) {
+// Smooth-follow camera for Traffic / Dog / Cat / Policy activities.
+function followSubject(dt) {
+  const spec = ACTIVITIES[state.activity].follow();
+  const k = 1 - Math.pow(0.08, dt);
+  cam.target.x = lerp(cam.target.x, spec.pos.x, k);
+  cam.target.y = lerp(cam.target.y, spec.pos.y + spec.yOffset, k);
+  cam.target.z = lerp(cam.target.z, spec.pos.z, k);
+  cam.radius = lerp(cam.radius, spec.radius, k);
+  cam.phi    = lerp(cam.phi, spec.phi, k);
+  if (spec.theta !== undefined) {
+    cam.theta = lerp(cam.theta, spec.theta, k);
+  } else {
+    cam.theta += 0.0008; // gentle orbital drift
+  }
+  applyCam();
+}
+
+function setSceneCard(ttl, desc) {
+  document.getElementById('sceneTtl').textContent = ttl;
+  document.getElementById('sceneDesc').textContent = desc;
+}
+function updateSceneCardKey(key) {
   const copy = {
     hq:      { ttl: 'Shory HQ · Al Maryah Island', desc: 'Ground-floor loft, second-floor offices. Your home base in Shory World.' },
     cafe:    { ttl: 'Café Mira', desc: 'Waterfront café on the promenade. Safe Arrival quest lands here.' },
@@ -182,28 +282,30 @@ function updateSceneCard(key) {
     parking: { ttl: 'Al Maryah Parking', desc: 'Across Al Falah St. Hone your parking — defensive-driving bonus.' },
   };
   const c = copy[key] || copy.hq;
-  document.getElementById('sceneTtl').textContent = c.ttl;
-  document.getElementById('sceneDesc').textContent = c.desc;
+  setSceneCard(c.ttl, c.desc);
 }
 
 // --- UI wiring ---
-document.getElementById('btnDay').onclick = () => setTimeOfDay('day');
-document.getElementById('btnDusk').onclick = () => setTimeOfDay('dusk');
+document.getElementById('btnDay').onclick   = () => setTimeOfDay('day');
+document.getElementById('btnDusk').onclick  = () => setTimeOfDay('dusk');
 document.getElementById('btnNight').onclick = () => setTimeOfDay('night');
 document.getElementById('btnRotate').onclick = () => {
   state.autoRotate = !state.autoRotate;
   document.getElementById('btnRotate').classList.toggle('on', state.autoRotate);
-  if (state.autoRotate && state.tour) stopTour();
+  if (state.autoRotate) clearActivity();
 };
 document.getElementById('btnReset').onclick = () => {
+  clearActivity();
   cam.theta = Math.PI * 0.30; cam.phi = Math.PI * 0.38; cam.radius = 55;
   cam.target.set(0, 4, 18);
   applyCam();
-  updateSceneCard('hq');
+  updateSceneCardKey('hq');
 };
-document.getElementById('btnTour').onclick = () => {
-  if (state.tour) stopTour(); else startTour();
-};
+document.getElementById('btnTour').onclick    = () => setActivity('tour');
+document.getElementById('btn_traffic').onclick = () => setActivity('traffic');
+document.getElementById('btn_dog').onclick     = () => setActivity('dog');
+document.getElementById('btn_cat').onclick     = () => setActivity('cat');
+document.getElementById('btn_policy').onclick  = () => setActivity('policy');
 
 // --- Orbit drag + wheel zoom ---
 const canvas = renderer.domElement;
@@ -213,7 +315,7 @@ function onDown(e) {
   state.lastX = p.clientX; state.lastY = p.clientY;
   state.autoRotate = false;
   document.getElementById('btnRotate').classList.remove('on');
-  if (state.tour) stopTour();
+  clearActivity();
 }
 function onDragMove(e) {
   if (!state.dragging) return;
@@ -247,7 +349,7 @@ window.addEventListener('resize', () => {
 
 // --- Init ---
 setTimeOfDay('dusk');
-updateSceneCard('hq');
+updateSceneCardKey('hq');
 
 // --- Render loop ---
 const clock = new THREE.Clock();
@@ -255,14 +357,18 @@ function tick() {
   const t = clock.getElapsedTime();
   const dt = Math.min(0.05, clock.getDelta());
 
-  if (state.tour) {
+  if (state.activity === 'tour') {
     advanceTour(performance.now());
+  } else if (state.activity) {
+    followSubject(dt);
   } else if (state.autoRotate) {
     cam.theta += 0.0015;
     applyCam();
   }
 
   tickLoft(loftRefs, t, dt);
+  tickAmbient(ambientRefs, t, dt);
+  policySim.tick(t);
 
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
